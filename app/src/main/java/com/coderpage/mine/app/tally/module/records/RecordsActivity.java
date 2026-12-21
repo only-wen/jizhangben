@@ -10,6 +10,8 @@ import android.support.annotation.Nullable;
 import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.text.TextUtils;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 
 import com.alibaba.android.arouter.facade.annotation.Route;
@@ -56,6 +58,38 @@ public class RecordsActivity extends BaseActivity {
     public void onPostCreate(@Nullable Bundle savedInstanceState) {
         super.onPostCreate(savedInstanceState);
         setToolbarAsClose(v -> finish());
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        super.onCreateOptionsMenu(menu);
+        getMenuInflater().inflate(R.menu.menu_tally_records, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem sortItem = menu.findItem(R.id.menu_sort);
+        if (sortItem != null && mViewModel != null) {
+            int sortOrder = mViewModel.getCurrentSortOrder();
+            if (sortOrder == RecordQuery.SORT_AMOUNT_DESC) {
+                sortItem.setTitle("金额↓");
+            } else if (sortOrder == RecordQuery.SORT_AMOUNT_ASC) {
+                sortItem.setTitle("金额↑");
+            } else {
+                sortItem.setTitle("时间↓");
+            }
+        }
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_sort) {
+            mViewModel.toggleSortOrder();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     /**
@@ -140,6 +174,12 @@ public class RecordsActivity extends BaseActivity {
                 return;
             }
             setToolbarTitle(subTitle);
+        });
+        mViewModel.getSortOrder().observe(this, sortOrder -> {
+            invalidateOptionsMenu();
+            if (mRecyclerView != null) {
+                mRecyclerView.scrollToPosition(0);
+            }
         });
     }
 }

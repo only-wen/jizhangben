@@ -155,7 +155,7 @@ public class HomeActivity extends BaseActivity {
 
         ItemMarginDecoration itemMarginDecoration = new ItemMarginDecoration(0, 0, 0, 0);
         // 最后一个 ITEM 距离底部距离大一些，防止被底部按钮遮挡
-        itemMarginDecoration.setLastItemOffset(0, 0, 0, UIUtils.dp2px(this, 80));
+        itemMarginDecoration.setLastItemOffset(0, 0, 0, UIUtils.dp2px(this, 100));
         recyclerView.addItemDecoration(itemMarginDecoration);
         recyclerView.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false));
         recyclerView.setAdapter(mAdapter);
@@ -184,7 +184,7 @@ public class HomeActivity extends BaseActivity {
         super.onCreateOptionsMenu(menu);
         getMenuInflater().inflate(R.menu.menu_tally_main, menu);
         MenuItem debugMenu = menu.findItem(R.id.menu_debug);
-        debugMenu.setVisible(BuildConfig.DEBUG);
+        debugMenu.setVisible(false);
         return true;
     }
 

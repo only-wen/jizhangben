@@ -6,4 +6,16 @@
     <external-path
         name="update_external_storage_root"
         path="."/>
+    <cache-path
+        name="backup_cache"
+        path="."/>
+    <external-cache-path
+        name="backup_external_cache"
+        path="."/>
+    <files-path
+        name="backup_files"
+        path="."/>
+    <external-files-path
+        name="backup_external_files"
+        path="."/>
 </paths>

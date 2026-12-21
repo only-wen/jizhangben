@@ -37,17 +37,38 @@ class RecordsRepository {
             long offset = ((page - 1) * pageSize);
             String[] categoryArray = query.getCategoryUniqueNameArray();
 
+            int sortOrder = query.getSortOrder();
             List<Record> recordList;
             RecordDao recordDao = TallyDatabase.getInstance().recordDao();
 
             if (type == RecordQuery.TYPE_ALL) {
-                recordList = categoryArray != null ?
-                        recordDao.queryAll(startTime, endTime, limit, offset, categoryArray) :
-                        recordDao.queryAll(startTime, endTime, limit, offset);
+                if (sortOrder == RecordQuery.SORT_AMOUNT_DESC) {
+                    recordList = categoryArray != null ?
+                            recordDao.queryAllOrderByAmountDesc(startTime, endTime, limit, offset, categoryArray) :
+                            recordDao.queryAllOrderByAmountDesc(startTime, endTime, limit, offset);
+                } else if (sortOrder == RecordQuery.SORT_AMOUNT_ASC) {
+                    recordList = categoryArray != null ?
+                            recordDao.queryAllOrderByAmountAsc(startTime, endTime, limit, offset, categoryArray) :
+                            recordDao.queryAllOrderByAmountAsc(startTime, endTime, limit, offset);
+                } else {
+                    recordList = categoryArray != null ?
+                            recordDao.queryAll(startTime, endTime, limit, offset, categoryArray) :
+                            recordDao.queryAll(startTime, endTime, limit, offset);
+                }
             } else {
-                recordList = categoryArray != null ?
-                        recordDao.query(type, startTime, endTime, limit, offset, categoryArray) :
-                        recordDao.query(type, startTime, endTime, limit, offset);
+                if (sortOrder == RecordQuery.SORT_AMOUNT_DESC) {
+                    recordList = categoryArray != null ?
+                            recordDao.queryOrderByAmountDesc(type, startTime, endTime, limit, offset, categoryArray) :
+                            recordDao.queryOrderByAmountDesc(type, startTime, endTime, limit, offset);
+                } else if (sortOrder == RecordQuery.SORT_AMOUNT_ASC) {
+                    recordList = categoryArray != null ?
+                            recordDao.queryOrderByAmountAsc(type, startTime, endTime, limit, offset, categoryArray) :
+                            recordDao.queryOrderByAmountAsc(type, startTime, endTime, limit, offset);
+                } else {
+                    recordList = categoryArray != null ?
+                            recordDao.query(type, startTime, endTime, limit, offset, categoryArray) :
+                            recordDao.query(type, startTime, endTime, limit, offset);
+                }
             }
             callback.success(recordList);
         });

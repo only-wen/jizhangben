@@ -5,11 +5,17 @@ import android.app.Activity;
 import android.app.Application;
 import android.arch.lifecycle.Lifecycle;
 import android.arch.lifecycle.LifecycleObserver;
+import android.content.ClipData;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.support.v4.content.FileProvider;
 import android.arch.lifecycle.LifecycleOwner;
 import android.arch.lifecycle.LiveData;
 import android.arch.lifecycle.MutableLiveData;
 import android.arch.lifecycle.OnLifecycleEvent;
-import android.content.DialogInterface;
 
 import com.coderpage.base.utils.ArrayUtils;
 import com.coderpage.base.utils.ResUtils;
@@ -60,6 +66,45 @@ public class BackupFileManagerViewModel extends BaseViewModel implements Lifecyc
 
     public void onItemDeleteClick(BackupFileManagerItem item) {
         deleteBackupFile(item);
+    }
+
+    /** 分享备份文件 */
+    public void onItemShareClick(BackupFileManagerItem item) {
+        if (item == null || item.getFile() == null) {
+            showToastShort("文件不可用");
+            return;
+        }
+        File file = item.getFile();
+        if (!file.exists()) {
+            showToastShort("文件不存在");
+            return;
+        }
+        // 使用 ViewReliedTask 在 UI 层触发分享 Intent
+        mViewReliedTask.setValue(activity -> {
+            try {
+                // 使用 FileProvider 生成安全的 content:// URI，兼容 Android 7.0 及以上系统
+                Uri uri = FileProvider.getUriForFile(activity,
+                        activity.getApplicationContext().getPackageName() + ".fileProvider",
+                        file);
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("*/*");
+                shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
+                shareIntent.setClipData(ClipData.newRawUri(file.getName(), uri));
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                Intent chooser = Intent.createChooser(shareIntent, "分享备份文件");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                List<ResolveInfo> resInfoList = activity.getPackageManager()
+                        .queryIntentActivities(shareIntent, PackageManager.MATCH_DEFAULT_ONLY);
+                for (ResolveInfo resolveInfo : resInfoList) {
+                    String packageName = resolveInfo.activityInfo.packageName;
+                    activity.grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+                activity.startActivity(chooser);
+            } catch (Exception e) {
+                showToastLong("分享失败: " + e.getMessage());
+            }
+        });
     }
 
     /** 格式化文件时间 */

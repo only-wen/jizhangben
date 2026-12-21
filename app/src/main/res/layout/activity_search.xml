@@ -5,6 +5,12 @@
 
         <import type="android.view.View" />
 
+        <import type="com.coderpage.mine.common.Font" />
+
+        <variable
+            name="activity"
+            type="android.app.Activity" />
+
         <variable
             name="vm"
             type="com.coderpage.mine.app.tally.module.search.SearchViewModel" />
@@ -37,29 +43,139 @@
 
         </android.support.constraint.ConstraintLayout>
 
-        <!-- 搜索结果 -->
-        <com.coderpage.base.widget.LoadingLayout
-            android:id="@+id/loadingLayout"
+        <!-- 搜索结果（含汇总统计栏 + 排序切换 + 列表） -->
+        <LinearLayout
+            android:id="@+id/lySearchResultContainer"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:clipChildren="false"
             android:clipToPadding="false"
+            android:orientation="vertical"
             android:paddingTop="@dimen/toolbar_height"
             android:visibility="@{vm.showSearchResult ? View.VISIBLE : View.GONE}">
 
-            <com.lcodecore.tkrefreshlayout.TwinklingRefreshLayout
-                android:id="@+id/refreshLayout"
+            <!-- 日期区间筛选 & 排序切换栏（始终可见，方便调整或清除区间） -->
+            <LinearLayout
+                android:id="@+id/lySearchFilterBar"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="wrap_content"
+                android:background="@color/white"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/padding_normal"
+                android:paddingTop="8dp"
+                android:paddingEnd="@dimen/padding_normal"
+                android:paddingBottom="8dp">
 
-                <android.support.v7.widget.RecyclerView
-                    android:id="@+id/recyclerResult"
+                <TextView
+                    android:id="@+id/tvSearchDateRange"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_accent_btn_round_stroke"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:onClick="@{() -> vm.onSelectDateRangeClick(activity)}"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="@{vm.dateRangeLabel}"
+                    android:textColor="@{vm.hasDateFilter ? @color/colorAccent : @color/appTextColorPrimary}"
+                    android:textSize="@dimen/app_text_size_small"
+                    tools:text="全部时间 ▾" />
+
+                <TextView
+                    android:id="@+id/tvClearDateRange"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:onClick="@{() -> vm.onClearDateRangeClick()}"
+                    android:paddingStart="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="4dp"
+                    android:text="重置"
+                    android:textColor="@color/appTextColorSecondary"
+                    android:textSize="@dimen/app_text_size_small"
+                    android:visibility="@{vm.hasDateFilter ? View.VISIBLE : View.GONE}" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/tvSearchSort"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_accent_btn_round_stroke"
+                    android:onClick="@{() -> vm.onToggleSortClick()}"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="@{vm.sortLabel}"
+                    android:textColor="@color/colorAccent"
+                    android:textSize="@dimen/app_text_size_small"
+                    tools:text="时间↓" />
+            </LinearLayout>
+
+            <!-- 汇总统计栏（显示当前筛选区间内的总笔数、总支出、总收入） -->
+            <LinearLayout
+                android:id="@+id/lySearchSummaryBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/white"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/padding_normal"
+                android:paddingTop="2dp"
+                android:paddingEnd="@dimen/padding_normal"
+                android:paddingBottom="10dp"
+                android:visibility="@{vm.showSummaryBar ? View.VISIBLE : View.GONE}">
+
+                <TextView
+                    android:id="@+id/tvSearchSummary"
+                    textTypeFace="@{Font.QUICKSAND_MEDIUM}"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="@{vm.summaryText}"
+                    android:textColor="@color/appTextColorPrimary"
+                    android:textSize="@dimen/app_text_size_small"
+                    android:textStyle="bold"
+                    tools:text="共62笔  支出 ¥3200.00  收入 ¥5000.00" />
+            </LinearLayout>
 
-            </com.lcodecore.tkrefreshlayout.TwinklingRefreshLayout>
+            <View
+                style="@style/Divider"
+                android:layout_width="match_parent"
+                android:layout_height="1px" />
 
-        </com.coderpage.base.widget.LoadingLayout>
+            <com.coderpage.base.widget.LoadingLayout
+                android:id="@+id/loadingLayout"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <com.lcodecore.tkrefreshlayout.TwinklingRefreshLayout
+                    android:id="@+id/refreshLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
+
+                    <android.support.v7.widget.RecyclerView
+                        android:id="@+id/recyclerResult"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                </com.lcodecore.tkrefreshlayout.TwinklingRefreshLayout>
+
+            </com.coderpage.base.widget.LoadingLayout>
+
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

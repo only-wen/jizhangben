@@ -6,5 +6,8 @@
     android:background="@color/white"
     android:horizontalSpacing="@dimen/spacing_micro"
     android:numColumns="5"
-    android:padding="@dimen/padding_normal"
+    android:paddingStart="@dimen/padding_normal"
+    android:paddingEnd="@dimen/padding_normal"
+    android:paddingTop="@dimen/spacing_normal"
+    android:paddingBottom="@dimen/spacing_normal"
     android:verticalSpacing="@dimen/spacing_normal" />

@@ -101,6 +101,22 @@ public class Backup {
     }
 
     /**
+     * 备份消费记录到 CSV 文件中；
+     *
+     * @param context  {@link Context}
+     * @param listener 备份回调
+     */
+    public static void backupToCsvFile(Context context, BackupProgressListener listener) {
+        AsyncTaskExecutor.execute(() -> {
+            listener.onProgressUpdate(BackupProgress.READ_DATA);
+            BackupModel backupModel = readData();
+
+            listener.onProgressUpdate(BackupProgress.WRITE_FILE);
+            new BackupCache(context).backup2CsvFile(backupModel, listener);
+        });
+    }
+
+    /**
      * 读取备份的 JSON 文件。
      *
      * @param file     {@link File}备份文件

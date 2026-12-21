@@ -51,6 +51,69 @@ public interface RecordDao {
             "where category_name like :keyWord or record_desc like :keyWord order by record_time desc limit :limit offset :offset")
     List<Record> queryByKeyWord(String keyWord, long limit, long offset);
 
+    /** 通过关键字查询（按金额从大到小） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where category_name like :keyWord or record_desc like :keyWord order by record_amount desc, record_time desc limit :limit offset :offset")
+    List<Record> queryByKeyWordOrderByAmountDesc(String keyWord, long limit, long offset);
+
+    /** 通过关键字查询（按金额从小到大） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where category_name like :keyWord or record_desc like :keyWord order by record_amount asc, record_time desc limit :limit offset :offset")
+    List<Record> queryByKeyWordOrderByAmountAsc(String keyWord, long limit, long offset);
+
+    /** 通过关键字查询全部匹配记录（用于统计总笔数及总收支） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where category_name like :keyWord or record_desc like :keyWord")
+    List<Record> queryAllByKeyWord(String keyWord);
+
+    /** 通过关键字与日期区间查询（按时间降序） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where (category_name like :keyWord or record_desc like :keyWord) " +
+            "and record_time >= :startTime and record_time <= :endTime " +
+            "order by record_time desc limit :limit offset :offset")
+    List<Record> queryByKeyWordBetween(String keyWord, long startTime, long endTime, long limit, long offset);
+
+    /** 通过关键字与日期区间查询（按金额从大到小） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where (category_name like :keyWord or record_desc like :keyWord) " +
+            "and record_time >= :startTime and record_time <= :endTime " +
+            "order by record_amount desc, record_time desc limit :limit offset :offset")
+    List<Record> queryByKeyWordBetweenOrderByAmountDesc(String keyWord, long startTime, long endTime, long limit, long offset);
+
+    /** 通过关键字与日期区间查询（按金额从小到大） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where (category_name like :keyWord or record_desc like :keyWord) " +
+            "and record_time >= :startTime and record_time <= :endTime " +
+            "order by record_amount asc, record_time desc limit :limit offset :offset")
+    List<Record> queryByKeyWordBetweenOrderByAmountAsc(String keyWord, long startTime, long endTime, long limit, long offset);
+
+    /** 通过关键字与日期区间查询全部匹配记录（用于区间统计总笔数及总收支） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where (category_name like :keyWord or record_desc like :keyWord) " +
+            "and record_time >= :startTime and record_time <= :endTime")
+    List<Record> queryAllByKeyWordBetween(String keyWord, long startTime, long endTime);
+
     /**
      * 查询记录
      *
@@ -116,6 +179,78 @@ public interface RecordDao {
             "where record_time >= :startTime and record_time <= :endTime and category_unique_name in (:categoryNameArray) " +
             "order by record_time desc limit :limit offset :offset")
     List<Record> queryAll(long startTime, long endTime, long limit, long offset, String[] categoryNameArray);
+
+    /** 查询指定类型记录（按金额从大到小） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_type == :type and record_time >= :startTime and record_time <= :endTime " +
+            "order by record_amount desc, record_time desc limit :limit offset :offset")
+    List<Record> queryOrderByAmountDesc(int type, long startTime, long endTime, long limit, long offset);
+
+    /** 查询指定类型和分类记录（按金额从大到小） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_type == :type and record_time >= :startTime and record_time <= :endTime and category_unique_name in (:categoryNameArray) " +
+            "order by record_amount desc, record_time desc limit :limit offset :offset")
+    List<Record> queryOrderByAmountDesc(int type, long startTime, long endTime, long limit, long offset, String[] categoryNameArray);
+
+    /** 查询指定类型记录（按金额从小到大） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_type == :type and record_time >= :startTime and record_time <= :endTime " +
+            "order by record_amount asc, record_time desc limit :limit offset :offset")
+    List<Record> queryOrderByAmountAsc(int type, long startTime, long endTime, long limit, long offset);
+
+    /** 查询指定类型和分类记录（按金额从小到大） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_type == :type and record_time >= :startTime and record_time <= :endTime and category_unique_name in (:categoryNameArray) " +
+            "order by record_amount asc, record_time desc limit :limit offset :offset")
+    List<Record> queryOrderByAmountAsc(int type, long startTime, long endTime, long limit, long offset, String[] categoryNameArray);
+
+    /** 查询所有类型记录（按金额从大到小） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_time >= :startTime and record_time <= :endTime " +
+            "order by record_amount desc, record_time desc limit :limit offset :offset")
+    List<Record> queryAllOrderByAmountDesc(long startTime, long endTime, long limit, long offset);
+
+    /** 查询所有类型指定分类记录（按金额从大到小） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_time >= :startTime and record_time <= :endTime and category_unique_name in (:categoryNameArray) " +
+            "order by record_amount desc, record_time desc limit :limit offset :offset")
+    List<Record> queryAllOrderByAmountDesc(long startTime, long endTime, long limit, long offset, String[] categoryNameArray);
+
+    /** 查询所有类型记录（按金额从小到大） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_time >= :startTime and record_time <= :endTime " +
+            "order by record_amount asc, record_time desc limit :limit offset :offset")
+    List<Record> queryAllOrderByAmountAsc(long startTime, long endTime, long limit, long offset);
+
+    /** 查询所有类型指定分类记录（按金额从小到大） */
+    @SuppressWarnings(RoomWarnings.CURSOR_MISMATCH)
+    @Query("select * " +
+            "from record " +
+            "left outer join category on record.record_category_unique_name=category.category_unique_name " +
+            "where record_time >= :startTime and record_time <= :endTime and category_unique_name in (:categoryNameArray) " +
+            "order by record_amount asc, record_time desc limit :limit offset :offset")
+    List<Record> queryAllOrderByAmountAsc(long startTime, long endTime, long limit, long offset, String[] categoryNameArray);
 
     /**
      * 插入记录

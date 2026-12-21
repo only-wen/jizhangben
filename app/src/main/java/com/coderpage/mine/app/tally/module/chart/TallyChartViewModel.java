@@ -33,13 +33,19 @@ import com.coderpage.mine.app.tally.module.chart.data.MonthlyDataList;
 import com.coderpage.mine.app.tally.module.chart.data.MonthlyEntryData;
 import com.coderpage.mine.app.tally.module.records.RecordQuery;
 import com.coderpage.mine.app.tally.module.records.RecordsActivity;
+import com.coderpage.mine.app.tally.ui.widget.DateRangeSelectDialog;
 import com.coderpage.mine.app.tally.ui.widget.MonthSelectDialog;
 import com.coderpage.mine.app.tally.utils.DateUtils;
 import com.coderpage.mine.app.tally.utils.TimeUtils;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -52,6 +58,23 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class TallyChartViewModel extends BaseViewModel implements LifecycleObserver {
 
     private static final String TAG = LogUtils.makeLogTag(TallyChartViewModel.class);
+
+    /** 图表模式：按月（展示日柱状图） */
+    private static final int CHART_MODE_DAILY = 0;
+    /** 图表模式：按年（展示月折线图） */
+    private static final int CHART_MODE_YEARLY = 1;
+    /** 图表模式：自定义日期区间 */
+    private static final int CHART_MODE_CUSTOM_RANGE = 2;
+    /** 自定义区间超过此天数时自动切换为按月折线图 */
+    private static final int CUSTOM_RANGE_DAILY_MAX_DAYS = 62;
+
+    /** 当前图表模式 */
+    private int mChartMode = CHART_MODE_DAILY;
+    /** 自定义区间开始/结束时间（毫秒） */
+    private long mCustomStartMillis = 0L;
+    private long mCustomEndMillis = 0L;
+    /** 请求版本号，避免快速左右滑动导致旧数据覆盖新数据 */
+    private final AtomicInteger mRequestSeq = new AtomicInteger(0);
 
     /** 账单开始日期 */
     private Calendar mStartDate;
@@ -66,8 +89,12 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
     private ObservableField<String> mExpenseTotalAmountText = new ObservableField<>("");
     /** 收入总额 */
     private ObservableField<String> mIncomeTotalAmountText = new ObservableField<>("");
-    /** 是否显示为日账单 */
+    /** 是否展示日柱状图（true: 柱状图, false: 月折线图） */
     private ObservableBoolean mDisplayDailyChart = new ObservableBoolean(true);
+    /** 是否处于自定义区间模式 */
+    private ObservableBoolean mDisplayCustomRange = new ObservableBoolean(false);
+    /** 右侧日/年账单切换按钮文案 */
+    private ObservableField<String> mSwitchChartModeText = new ObservableField<>("");
     /** 是否显示为支出账单 */
     private ObservableBoolean mDisplayExpenseChart = new ObservableBoolean(true);
 
@@ -98,6 +125,7 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
     public TallyChartViewModel(Application application) {
         super(application);
         mRepository = new TallyChartRepository();
+        mSwitchChartModeText.set(ResUtils.getString(application, R.string.tally_switch_to_yearly_chart));
     }
 
     public ObservableField<String> getCurrentDateText() {
@@ -106,6 +134,14 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
 
     public ObservableBoolean getDisplayDailyChart() {
         return mDisplayDailyChart;
+    }
+
+    public ObservableBoolean getDisplayCustomRange() {
+        return mDisplayCustomRange;
+    }
+
+    public ObservableField<String> getSwitchChartModeText() {
+        return mSwitchChartModeText;
     }
 
     public ObservableField<String> getExpenseTotalAmountText() {
@@ -162,10 +198,84 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
                 mStartDate.setTimeInMillis(monthDateRange.first);
                 mEndDate.setTimeInMillis(monthDateRange.second);
 
+                if (mChartMode == CHART_MODE_CUSTOM_RANGE) {
+                    mChartMode = CHART_MODE_DAILY;
+                    mDisplayCustomRange.set(false);
+                    mDisplayDailyChart.set(true);
+                    mSwitchChartModeText.set(ResUtils.getString(getApplication(), R.string.tally_switch_to_yearly_chart));
+                }
+
                 clearData();
                 refreshData();
             }
         }, currentMonth).show();
+    }
+
+    /** 点击自定义日期区间按钮 */
+    public void onCustomDateRangeClick(Activity activity) {
+        long initStart = mCustomStartMillis > 0 ? mCustomStartMillis : mStartDate.getTimeInMillis();
+        long initEnd = mCustomEndMillis > 0 ? mCustomEndMillis : Math.min(mEndDate.getTimeInMillis(), DateUtils.todayEndUnixTime());
+        if (initStart > initEnd) {
+            initStart = mStartDate.getTimeInMillis();
+            initEnd = mEndDate.getTimeInMillis();
+        }
+        new DateRangeSelectDialog(activity, initStart, initEnd, this::applyCustomDateRange).show();
+    }
+
+    /** 点击顶部日期标题：区间模式下重新选择区间，否则弹出月份选择 */
+    public void onDateTitleClick(Activity activity) {
+        if (mChartMode == CHART_MODE_CUSTOM_RANGE) {
+            onCustomDateRangeClick(activity);
+        } else {
+            onSelectDateClick(activity);
+        }
+    }
+
+    /** 应用自定义日期区间 */
+    private void applyCustomDateRange(long startMillis, long endMillis) {
+        mCustomStartMillis = startMillis;
+        mCustomEndMillis = endMillis;
+        mChartMode = CHART_MODE_CUSTOM_RANGE;
+        mDisplayCustomRange.set(true);
+
+        long spanDays = (endMillis - startMillis) / TimeUtils.DAY_MILLSECONDS + 1;
+        mDisplayDailyChart.set(spanDays <= CUSTOM_RANGE_DAILY_MAX_DAYS);
+        mSwitchChartModeText.set(ResUtils.getString(getApplication(), R.string.tally_switch_to_daily_chart));
+
+        clearData();
+        refreshData();
+    }
+
+    /** 切换到上一个周期（月账单：上一个月；年账单：上一年） */
+    public boolean switchToPreviousPeriod() {
+        return shiftPeriod(-1);
+    }
+
+    /** 切换到下一个周期（月账单：下一个月；年账单：下一年） */
+    public boolean switchToNextPeriod() {
+        return shiftPeriod(1);
+    }
+
+    private boolean shiftPeriod(int delta) {
+        if (mChartMode == CHART_MODE_CUSTOM_RANGE) {
+            return false;
+        }
+        Calendar target = Calendar.getInstance();
+        target.setTimeInMillis(mStartDate.getTimeInMillis());
+        if (mChartMode == CHART_MODE_YEARLY) {
+            target.add(Calendar.YEAR, delta);
+        } else {
+            target.add(Calendar.MONTH, delta);
+        }
+        int targetYear = target.get(Calendar.YEAR);
+        int targetMonth = target.get(Calendar.MONTH) + 1;
+        Pair<Long, Long> monthDateRange = DateUtils.monthDateRange(targetYear, targetMonth);
+        mStartDate.setTimeInMillis(monthDateRange.first);
+        mEndDate.setTimeInMillis(monthDateRange.second);
+
+        clearData();
+        refreshData();
+        return true;
     }
 
     /** 月账单 每日数据 点击 */
@@ -184,10 +294,16 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
     void onMonthlyMarkerViewClick(Activity activity, MonthlyEntryData monthlyData) {
         Pair<Long, Long> dayTimeRange = DateUtils.monthDateRange(
                 monthlyData.getMonth().getYear(), monthlyData.getMonth().getMonth());
+        long startTime = dayTimeRange.first;
+        long endTime = dayTimeRange.second;
+        if (mChartMode == CHART_MODE_CUSTOM_RANGE) {
+            startTime = Math.max(startTime, mCustomStartMillis);
+            endTime = Math.min(endTime, mCustomEndMillis);
+        }
         RecordQuery query = new RecordQuery.Builder()
                 .setType(mDisplayExpenseChart.get() ? RecordQuery.TYPE_EXPENSE : RecordQuery.TYPE_INCOME)
-                .setStartTime(dayTimeRange.first)
-                .setEndTime(dayTimeRange.second)
+                .setStartTime(startTime)
+                .setEndTime(endTime)
                 .build();
         RecordsActivity.open(activity, query);
     }
@@ -211,11 +327,11 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
 
     /** 切换 日账单、年账单点击 */
     public void onSwitchChartModelClick() {
-        if (mDisplayDailyChart.get()) {
+        if (mChartMode == CHART_MODE_DAILY) {
             // 当前显示为 日账单，切换为年账单
             onSelectAsYearChartClick();
         } else {
-            // 当前显示为 年账单，切换为日账单
+            // 当前显示为 年账单 或 自定义区间，切换回日账单
             onSelectAsDailyChartClick();
         }
     }
@@ -234,13 +350,27 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
 
     /** 显示为 年账单 点击 */
     private void onSelectAsYearChartClick() {
+        boolean fromCustom = mChartMode == CHART_MODE_CUSTOM_RANGE;
+        mChartMode = CHART_MODE_YEARLY;
+        mDisplayCustomRange.set(false);
         mDisplayDailyChart.set(false);
+        mSwitchChartModeText.set(ResUtils.getString(getApplication(), R.string.tally_switch_to_daily_chart));
+        if (fromCustom) {
+            clearData();
+        }
         refreshData();
     }
 
     /** 显示为 日账单 点击 */
     private void onSelectAsDailyChartClick() {
+        boolean fromCustom = mChartMode == CHART_MODE_CUSTOM_RANGE;
+        mChartMode = CHART_MODE_DAILY;
+        mDisplayCustomRange.set(false);
         mDisplayDailyChart.set(true);
+        mSwitchChartModeText.set(ResUtils.getString(getApplication(), R.string.tally_switch_to_yearly_chart));
+        if (fromCustom) {
+            clearData();
+        }
         refreshData();
     }
 
@@ -299,12 +429,16 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
     }
 
     private void refreshData() {
+        final int requestSeq = mRequestSeq.incrementAndGet();
         boolean isDisplayAsDaily = mDisplayDailyChart.get();
         boolean isDisplayExpense = mDisplayExpenseChart.get();
 
         if (isDisplayAsDaily) {
-            // 查询日账单数据
+            // 查询日账单数据（月模式或 <=62 天的自定义区间模式）
             queryDailyData(v -> {
+                if (requestSeq != mRequestSeq.get()) {
+                    return;
+                }
                 // 显示日账单图标
                 boolean hasExpense = ArrayUtils.contains(mDailyExpenseList, item -> item.getAmount() > 0);
                 boolean hasIncome = ArrayUtils.contains(mDailyIncomeList, item -> item.getAmount() > 0);
@@ -317,11 +451,11 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
                     mDailyIncomeList.clear();
                 }
                 if (isDisplayExpense) {
-                    mObservableDailyExpenseList.postValue(mDailyExpenseList);
-                    mObservableCategoryExpenseDataList.postValue(mCategoryDailyExpenseList);
+                    mObservableDailyExpenseList.postValue(new ArrayList<>(mDailyExpenseList));
+                    mObservableCategoryExpenseDataList.postValue(new ArrayList<>(mCategoryDailyExpenseList));
                 } else {
-                    mObservableDailyIncomeList.postValue(mDailyIncomeList);
-                    mObservableCategoryIncomeDataList.postValue(mCategoryDailyIncomeList);
+                    mObservableDailyIncomeList.postValue(new ArrayList<>(mDailyIncomeList));
+                    mObservableCategoryIncomeDataList.postValue(new ArrayList<>(mCategoryDailyIncomeList));
                 }
 
                 // 显示账单金额
@@ -330,7 +464,10 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
             });
         } else {
             queryYearlyData(v -> {
-                // 年账单 支出、收入 折线图
+                if (requestSeq != mRequestSeq.get()) {
+                    return;
+                }
+                // 年账单或 >62 天的自定义区间：支出、收入 折线图
                 boolean hasExpense = ArrayUtils.contains(mMonthlyExpenseList, item -> item.getAmount() > 0);
                 boolean hasIncome = ArrayUtils.contains(mMonthlyIncomeList, item -> item.getAmount() > 0);
                 // 没有支出记录也没有收入记录，不显示图标
@@ -340,15 +477,15 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
                 }
 
                 MonthlyDataList monthlyDataList = new MonthlyDataList();
-                monthlyDataList.setExpenseList(mMonthlyExpenseList);
-                monthlyDataList.setIncomeList(mMonthlyIncomeList);
+                monthlyDataList.setExpenseList(new ArrayList<>(mMonthlyExpenseList));
+                monthlyDataList.setIncomeList(new ArrayList<>(mMonthlyIncomeList));
                 mObservableMonthlyDataList.postValue(monthlyDataList);
 
-                // 年账单 分类饼图
+                // 年账单/跨月区间 分类饼图
                 if (isDisplayExpense) {
-                    mObservableCategoryExpenseDataList.postValue(mCategoryYearlyExpenseList);
+                    mObservableCategoryExpenseDataList.postValue(new ArrayList<>(mCategoryYearlyExpenseList));
                 } else {
-                    mObservableCategoryIncomeDataList.postValue(mCategoryYearlyIncomeList);
+                    mObservableCategoryIncomeDataList.postValue(new ArrayList<>(mCategoryYearlyIncomeList));
                 }
 
                 displayMonthlyExpenseAmountTotal();
@@ -363,8 +500,8 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
      */
     private void queryDailyData(SimpleCallback<Void> callback) {
 
-        long startTime = mStartDate.getTimeInMillis();
-        long endTime = mEndDate.getTimeInMillis();
+        long startTime = mChartMode == CHART_MODE_CUSTOM_RANGE ? mCustomStartMillis : mStartDate.getTimeInMillis();
+        long endTime = mChartMode == CHART_MODE_CUSTOM_RANGE ? mCustomEndMillis : mEndDate.getTimeInMillis();
 
         int queryModuleCount = 4;
         AtomicInteger queryCount = new AtomicInteger(0);
@@ -481,13 +618,20 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
         }
     }
 
-    /** 查询年账单数据 */
+    /** 查询年账单或跨月自定义区间数据 */
     private void queryYearlyData(SimpleCallback<Void> callback) {
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeInMillis(mStartDate.getTimeInMillis() + (mEndDate.getTimeInMillis() - mStartDate.getTimeInMillis()) / 2);
-        Pair<Long, Long> yearDateRange = DateUtils.yearDateRange(calendar.get(Calendar.YEAR));
-        long startTime = yearDateRange.first;
-        long endTime = yearDateRange.second;
+        long startTime;
+        long endTime;
+        if (mChartMode == CHART_MODE_CUSTOM_RANGE) {
+            startTime = mCustomStartMillis;
+            endTime = mCustomEndMillis;
+        } else {
+            Calendar calendar = Calendar.getInstance();
+            calendar.setTimeInMillis(mStartDate.getTimeInMillis() + (mEndDate.getTimeInMillis() - mStartDate.getTimeInMillis()) / 2);
+            Pair<Long, Long> yearDateRange = DateUtils.yearDateRange(calendar.get(Calendar.YEAR));
+            startTime = yearDateRange.first;
+            endTime = yearDateRange.second;
+        }
 
         int queryModuleCount = 4;
         AtomicInteger queryCount = new AtomicInteger(0);
@@ -603,6 +747,25 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
         }
     }
 
+    /** 格式化顶部日期标题 */
+    private String formatCurrentDateTitle(boolean isYearly) {
+        if (mChartMode == CHART_MODE_CUSTOM_RANGE) {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+            String startStr = sdf.format(new Date(mCustomStartMillis));
+            String endStr = sdf.format(new Date(mCustomEndMillis));
+            if (startStr.equals(endStr)) {
+                return startStr + " 账单";
+            }
+            return startStr + " ~ " + endStr + " 账单";
+        }
+        int year = mStartDate.get(Calendar.YEAR);
+        if (isYearly) {
+            return ResUtils.getString(getApplication(), R.string.tally_bill_of_year_format, year);
+        }
+        int month = mStartDate.get(Calendar.MONTH) + 1;
+        return ResUtils.getString(getApplication(), R.string.tally_bill_of_month_format, year, month);
+    }
+
     /** 显示日账单支出总额 */
     private void displayDailyExpenseAmountTotal() {
         final WrappedLong recordCount = new WrappedLong(0);
@@ -612,10 +775,8 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
             recordCount.set(recordCount.get() + item.getCount());
         });
 
-        int year = mStartDate.get(Calendar.YEAR);
-        int month = mStartDate.get(Calendar.MONTH) + 1;
         String money = "¥" + TallyUtils.formatDisplayMoney(total.get());
-        mCurrentDateText.set(ResUtils.getString(getApplication(), R.string.tally_bill_of_month_format, year, month));
+        mCurrentDateText.set(formatCurrentDateTitle(false));
         mExpenseTotalAmountText.set(ResUtils.getString(getApplication(), R.string.tally_expense_data_format, recordCount.get(), money));
     }
 
@@ -628,10 +789,8 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
             recordCount.set(recordCount.get() + item.getCount());
         });
 
-        int year = mStartDate.get(Calendar.YEAR);
-        int month = mStartDate.get(Calendar.MONTH) + 1;
         String money = "¥" + TallyUtils.formatDisplayMoney(total.get());
-        mCurrentDateText.set(ResUtils.getString(getApplication(), R.string.tally_bill_of_month_format, year, month));
+        mCurrentDateText.set(formatCurrentDateTitle(false));
         mIncomeTotalAmountText.set(ResUtils.getString(getApplication(), R.string.tally_income_data_format, recordCount.get(), money));
     }
 
@@ -644,9 +803,8 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
             recordCount.set(recordCount.get() + item.getCount());
         });
 
-        int year = mStartDate.get(Calendar.YEAR);
         String money = "¥" + TallyUtils.formatDisplayMoney(total.get());
-        mCurrentDateText.set(ResUtils.getString(getApplication(), R.string.tally_bill_of_year_format, year));
+        mCurrentDateText.set(formatCurrentDateTitle(true));
         mExpenseTotalAmountText.set(ResUtils.getString(getApplication(), R.string.tally_expense_data_format, recordCount.get(), money));
     }
 
@@ -659,9 +817,8 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
             recordCount.set(recordCount.get() + item.getCount());
         });
 
-        int year = mStartDate.get(Calendar.YEAR);
         String money = "¥" + TallyUtils.formatDisplayMoney(total.get());
-        mCurrentDateText.set(ResUtils.getString(getApplication(), R.string.tally_bill_of_year_format, year));
+        mCurrentDateText.set(formatCurrentDateTitle(true));
         mIncomeTotalAmountText.set(ResUtils.getString(getApplication(), R.string.tally_income_data_format, recordCount.get(), money));
     }
 
@@ -674,53 +831,50 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
      * @return 补全后的数据集合
      */
     private List<DailyData> completeEmptyDailyData(long startDate, long endDate, List<DailyData> dailyDataList) {
-        Calendar calendar = Calendar.getInstance();
+        Map<String, DailyData> existingMap = new HashMap<>();
+        if (dailyDataList != null) {
+            for (DailyData item : dailyDataList) {
+                String key = item.getYear() + "-" + item.getMonth() + "-" + item.getDayOfMonth();
+                existingMap.put(key, item);
+            }
+        }
 
-        calendar.setTimeInMillis(startDate);
-        int startYear = calendar.get(Calendar.YEAR);
-        int startMonth = calendar.get(Calendar.MONTH) + 1;
-        int startDay = calendar.get(Calendar.DAY_OF_MONTH);
+        Calendar cursorCal = Calendar.getInstance();
+        cursorCal.setTimeInMillis(startDate);
+        cursorCal.set(Calendar.HOUR_OF_DAY, 0);
+        cursorCal.set(Calendar.MINUTE, 0);
+        cursorCal.set(Calendar.SECOND, 0);
+        cursorCal.set(Calendar.MILLISECOND, 0);
 
-        calendar.setTimeInMillis(endDate);
-        int endYear = calendar.get(Calendar.YEAR);
-        int endMonth = calendar.get(Calendar.MONTH) + 1;
-        int endDay = calendar.get(Calendar.DAY_OF_MONTH);
+        Calendar endCal = Calendar.getInstance();
+        endCal.setTimeInMillis(endDate);
+        endCal.set(Calendar.HOUR_OF_DAY, 0);
+        endCal.set(Calendar.MINUTE, 0);
+        endCal.set(Calendar.SECOND, 0);
+        endCal.set(Calendar.MILLISECOND, 0);
 
-        // 计算总天数，不准确。大致天数为了给新集合设置初始值
-        int totalDayCount = (int) ((endDate - startDate) / TimeUtils.DAY_MILLSECONDS + 2);
-        // 最终补全未记录自然日的数据集合
+        int totalDayCount = Math.max(1, (int) ((endDate - startDate) / TimeUtils.DAY_MILLSECONDS + 2));
         List<DailyData> result = new ArrayList<>(totalDayCount);
 
-        // 遍历 起止日期的每个自然日，若自然日没有记录，以空数据补全
-        // dayCursor 为查询到数据集合的遍历游标，每从集合中取一个数据到最终集合中，+1
-        int dayCursor = 0;
-        for (int year = startYear; year <= endYear; year++) {
-            int monthStart = startYear == endYear ? startMonth : 1;
-            int monthEnd = year == endYear ? endMonth : 12;
-            for (int month = monthStart; month <= monthEnd; month++) {
-                int monthMaxDayCount = TimeUtils.getDaysTotalOfMonth(year, month);
-                for (int day = 1; day <= monthMaxDayCount; day++) {
-                    DailyData nextDailyData = dailyDataList != null && dailyDataList.size() > dayCursor ? dailyDataList.get(dayCursor) : null;
-                    if (nextDailyData != null
-                            && nextDailyData.getYear() == year
-                            && nextDailyData.getMonth() == month
-                            && nextDailyData.getDayOfMonth() == day) {
-                        result.add(nextDailyData);
-                        dayCursor++;
-                    } else {
-                        calendar.set(Calendar.YEAR, year);
-                        calendar.set(Calendar.MONTH, month - 1);
-                        calendar.set(Calendar.DAY_OF_MONTH, day);
-                        DailyData dailyData = new DailyData();
-                        dailyData.setTimeMillis(calendar.getTimeInMillis());
-                        dailyData.setYear(year);
-                        dailyData.setMonth(month);
-                        dailyData.setDayOfMonth(day);
-                        dailyData.setAmount(0);
-                        result.add(dailyData);
-                    }
-                }
+        while (!cursorCal.after(endCal)) {
+            int year = cursorCal.get(Calendar.YEAR);
+            int month = cursorCal.get(Calendar.MONTH) + 1;
+            int day = cursorCal.get(Calendar.DAY_OF_MONTH);
+            String key = year + "-" + month + "-" + day;
+
+            DailyData existing = existingMap.get(key);
+            if (existing != null) {
+                result.add(existing);
+            } else {
+                DailyData dailyData = new DailyData();
+                dailyData.setTimeMillis(cursorCal.getTimeInMillis());
+                dailyData.setYear(year);
+                dailyData.setMonth(month);
+                dailyData.setDayOfMonth(day);
+                dailyData.setAmount(0);
+                result.add(dailyData);
             }
+            cursorCal.add(Calendar.DAY_OF_MONTH, 1);
         }
 
         return result;
@@ -735,39 +889,48 @@ public class TallyChartViewModel extends BaseViewModel implements LifecycleObser
      * @return 补全后的数据集合
      */
     private List<MonthlyData> completeEmptyMonthlyData(long startDate, long endDate, List<MonthlyData> monthlyDataList) {
-        Calendar calendar = Calendar.getInstance();
-
-        calendar.setTimeInMillis(startDate);
-        int startYear = calendar.get(Calendar.YEAR);
-        int startMonth = calendar.get(Calendar.MONTH) + 1;
-
-        calendar.setTimeInMillis(endDate);
-        int endYear = calendar.get(Calendar.YEAR);
-        int endMonth = calendar.get(Calendar.MONTH) + 1;
-
-        // 最终补全未记录自然月的数据集合
-        List<MonthlyData> result = new ArrayList<>();
-
-        // 遍历 起止日期的每个自然月，若自然月没有记录，以空数据补全
-        // dayCursor 为查询到数据集合的遍历游标，每从集合中取一个数据到最终集合中，+1
-        int monthCursor = 0;
-        for (int year = startYear; year <= endYear; year++) {
-            int monthStart = startYear == endYear ? startMonth : 1;
-            for (int month = monthStart; month <= 12; month++) {
-                MonthlyData nextMonthlyData = monthlyDataList != null && monthlyDataList.size() > monthCursor ? monthlyDataList.get(monthCursor) : null;
-                if (nextMonthlyData != null
-                        && nextMonthlyData.getMonth() != null
-                        && nextMonthlyData.getMonth().getYear() == year
-                        && nextMonthlyData.getMonth().getMonth() == month) {
-                    result.add(nextMonthlyData);
-                    monthCursor++;
-                } else {
-                    MonthlyData dailyData = new MonthlyData();
-                    dailyData.setMonth(new Month(year, month));
-                    dailyData.setAmount(0);
-                    result.add(dailyData);
+        Map<String, MonthlyData> existingMap = new HashMap<>();
+        if (monthlyDataList != null) {
+            for (MonthlyData item : monthlyDataList) {
+                if (item.getMonth() != null) {
+                    String key = item.getMonth().getYear() + "-" + item.getMonth().getMonth();
+                    existingMap.put(key, item);
                 }
             }
+        }
+
+        Calendar cursorCal = Calendar.getInstance();
+        cursorCal.setTimeInMillis(startDate);
+        cursorCal.set(Calendar.DAY_OF_MONTH, 1);
+        cursorCal.set(Calendar.HOUR_OF_DAY, 0);
+        cursorCal.set(Calendar.MINUTE, 0);
+        cursorCal.set(Calendar.SECOND, 0);
+        cursorCal.set(Calendar.MILLISECOND, 0);
+
+        Calendar endCal = Calendar.getInstance();
+        endCal.setTimeInMillis(endDate);
+        endCal.set(Calendar.DAY_OF_MONTH, 1);
+        endCal.set(Calendar.HOUR_OF_DAY, 0);
+        endCal.set(Calendar.MINUTE, 0);
+        endCal.set(Calendar.SECOND, 0);
+        endCal.set(Calendar.MILLISECOND, 0);
+
+        List<MonthlyData> result = new ArrayList<>();
+        while (!cursorCal.after(endCal)) {
+            int year = cursorCal.get(Calendar.YEAR);
+            int month = cursorCal.get(Calendar.MONTH) + 1;
+            String key = year + "-" + month;
+
+            MonthlyData existing = existingMap.get(key);
+            if (existing != null) {
+                result.add(existing);
+            } else {
+                MonthlyData monthlyData = new MonthlyData();
+                monthlyData.setMonth(new Month(year, month));
+                monthlyData.setAmount(0);
+                result.add(monthlyData);
+            }
+            cursorCal.add(Calendar.MONTH, 1);
         }
 
         return result;

@@ -11,6 +11,7 @@ import com.coderpage.mine.app.tally.persistence.sql.TallyDatabase;
 import com.coderpage.mine.app.tally.utils.DateUtils;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +40,8 @@ class HomRepository {
     private List<Record> mRecent3DayRecordList = new ArrayList<>();
     /** 今日账单记录 */
     private List<Record> mTodayRecordList = new ArrayList<>();
+    /** 本月全部账单记录（按时间降序） */
+    private List<Record> mCurrentMonthRecordList = new ArrayList<>();
 
     public int getRecent3DayRecordCount() {
         return mRecent3DayRecordCount;
@@ -72,6 +75,10 @@ class HomRepository {
         return mTodayRecordList;
     }
 
+    List<Record> getCurrentMonthRecordList() {
+        return mCurrentMonthRecordList;
+    }
+
     /** 读取本月消费数据 */
     void loadCurrentMonthExpenseData(SimpleCallback<Result<Boolean, IError>> callback) {
         MineExecutors.ioExecutor().execute(() -> {
@@ -82,9 +89,12 @@ class HomRepository {
             long todayEndTime = DateUtils.todayEndUnixTime();
             // 前天开始时间
             long day3AgoStartTime = todayStartTime - (1000 * 60 * 60 * 24 * 2);
-            // 本月开始时间&结束时间
-            long monthStartTime = DateUtils.currentMonthStartUnixTime();
-            long monthEndTime = System.currentTimeMillis();
+            // 本月开始时间&结束时间（覆盖整个自然月）
+            Calendar nowCal = Calendar.getInstance();
+            Pair<Long, Long> monthRange = DateUtils.monthDateRange(
+                    nowCal.get(Calendar.YEAR), nowCal.get(Calendar.MONTH) + 1);
+            long monthStartTime = monthRange.first;
+            long monthEndTime = monthRange.second;
             // 月消费总额
             double monthExpenseTotalAmount = 0;
             // 月收入总额
@@ -151,6 +161,10 @@ class HomRepository {
             mRecent3DayRecordList.addAll(recent3DayList);
             mTodayRecordList.clear();
             mTodayRecordList.addAll(todayRecordList);
+            mCurrentMonthRecordList.clear();
+            if (currentMonthList != null) {
+                mCurrentMonthRecordList.addAll(currentMonthList);
+            }
 
             List<Pair<String, Double>> categoryExpenseTotal = new ArrayList<>(getAmountByCategoryName.size());
             for (Map.Entry<String, Double> entry : getAmountByCategoryName.entrySet()) {

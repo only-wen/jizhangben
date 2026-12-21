@@ -22,24 +22,41 @@
 
     </data>
 
-    <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:tools="http://schemas.android.com/tools"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/recycler_item_divider">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/padding_normal"
+        android:paddingTop="14dp"
+        android:paddingEnd="@dimen/padding_normal"
+        android:paddingBottom="6dp">
 
         <TextView
-            textTypeFace="@{Font.QUICKSAND_BOLD}"
-            android:layout_width="match_parent"
+            android:id="@+id/tvDayDateTitle"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/padding_normal"
-            android:gravity="start|center"
-            android:paddingTop="@dimen/padding_normal"
-            android:paddingBottom="@dimen/padding_micro"
-            android:text="@{@string/tally_module_home_recent3day_tip(data.displayExpenseAmount, data.displayIncomeAmount)}"
+            android:text="@{data.dateTitle}"
             android:textColor="@color/appTextColorPrimary"
             android:textSize="@dimen/app_text_size_medium"
-            tools:text="@string/tally_module_home_recent3day_tip" />
+            android:textStyle="bold"
+            tools:text="12月21日 今天" />
 
-    </FrameLayout>
+        <TextView
+            android:id="@+id/tvDaySummary"
+            textTypeFace="@{Font.QUICKSAND_MEDIUM}"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_normal"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="@{data.summaryText}"
+            android:textColor="@color/appTextColorSecondary"
+            android:textSize="@dimen/app_text_size_small"
+            tools:text="支出 ¥48.00  收入 ¥5000.00" />
+
+    </LinearLayout>
 </layout>

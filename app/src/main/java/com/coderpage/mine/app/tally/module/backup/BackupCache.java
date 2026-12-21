@@ -9,10 +9,15 @@ import com.coderpage.base.common.Callback;
 import com.coderpage.base.common.IError;
 import com.coderpage.base.common.NonThrowError;
 import com.coderpage.mine.app.tally.common.error.ErrorCode;
+import com.coderpage.mine.app.tally.persistence.model.Record;
 
+import java.io.BufferedWriter;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -111,6 +116,70 @@ class BackupCache {
         Calendar calendar = Calendar.getInstance();
         String dateFormatted = backupFileDateFormat.format(calendar.getTime());
         return BACKUP_FILE_NAME + "_" + dateFormatted + ".json";
+    }
+
+    File backup2CsvFile(BackupModel backupModel, Callback<Void, IError> callback) {
+        String fileName = formatBackupCsvFileName();
+        File file = new File(backupFolderPath, fileName);
+        if (!createFileIfNotExists(file)) {
+            callback.failure(new NonThrowError(
+                    ErrorCode.ILLEGAL_ARGS, "create backup file failed"));
+            return null;
+        }
+
+        try (Writer fileWriter = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), "UTF-8"))) {
+            // 写入 UTF-8 BOM，避免 Windows Excel 直接打开 CSV 时中文乱码
+            fileWriter.write('\uFEFF');
+            fileWriter.append("UUID,金额,分类,类型,日期,时间戳（毫秒）,备注\n");
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            
+            if (backupModel.getExpenseList() != null) {
+                for (BackupModelRecord record : backupModel.getExpenseList()) {
+                    String uuid = record.getSyncId() != null ? record.getSyncId() : "";
+                    String amount = String.format(Locale.US, "%.2f", record.getAmount());
+                    String category = record.getCategory() != null ? record.getCategory() : "";
+                    String type = record.getType() == Record.TYPE_EXPENSE ? "支出" : "收入";
+                    String date = record.getTime() > 0 ? sdf.format(new java.util.Date(record.getTime())) : "";
+                    String timestamp = String.valueOf(record.getTime());
+                    String desc = record.getDesc() != null ? record.getDesc() : "";
+                    
+                    uuid = escapeCsv(uuid);
+                    category = escapeCsv(category);
+                    desc = escapeCsv(desc);
+                    
+                    fileWriter.append(uuid).append(",")
+                              .append(amount).append(",")
+                              .append(category).append(",")
+                              .append(type).append(",")
+                              .append(date).append(",")
+                              .append(timestamp).append(",")
+                              .append(desc).append("\n");
+                }
+            }
+            
+            fileWriter.flush();
+            LOGI(TAG, "备份 CSV 文件成功 " + file.getAbsolutePath());
+            callback.success(null);
+        } catch (IOException e) {
+            LOGE(TAG, "文件写入错误:", e);
+            callback.failure(new NonThrowError(ErrorCode.UNKNOWN, "文件写入错误:" + e.getMessage()));
+            return null;
+        }
+
+        return file;
+    }
+
+    private String formatBackupCsvFileName() {
+        Calendar calendar = Calendar.getInstance();
+        String dateFormatted = backupFileDateFormat.format(calendar.getTime());
+        return BACKUP_FILE_NAME + "_" + dateFormatted + ".csv";
+    }
+    
+    private String escapeCsv(String value) {
+        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
     }
 
     private boolean createFileIfNotExists(File file) {

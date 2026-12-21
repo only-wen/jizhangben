@@ -13,6 +13,8 @@ import android.support.v7.widget.RecyclerView;
 import android.util.SparseArray;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.View;
 
 import com.alibaba.android.arouter.facade.annotation.Route;
 import com.coderpage.base.utils.ArrayUtils;
@@ -94,6 +96,12 @@ public class TallyChartActivity extends BaseActivity {
     private TallyChartActivityBinding mBinding;
     private TallyChartViewModel mViewModel;
 
+    private float mTouchDownX;
+    private float mTouchDownY;
+    private long mTouchDownTime;
+    private boolean mIgnoreHorizontalSwipe;
+    private float mSwipeThresholdPx;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -129,6 +137,7 @@ public class TallyChartActivity extends BaseActivity {
         mBarChart = mBinding.barChart;
         mLineChart = mBinding.lineChart;
         mPieChart = mBinding.pieChart;
+        mSwipeThresholdPx = UIUtils.dp2px(self(), 72F);
         mCategoryDataRecycler = mBinding.recyclerCategory;
         mCategoryDataRecycler.setLayoutManager(new LinearLayoutManager(self(), LinearLayoutManager.VERTICAL, false));
         mCategoryDataAdapter = new TallyChartCategoryDataAdapter(mViewModel);
@@ -200,6 +209,68 @@ public class TallyChartActivity extends BaseActivity {
         return super.onOptionsItemSelected(item);
     }
 
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev != null) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    mTouchDownX = ev.getRawX();
+                    mTouchDownY = ev.getRawY();
+                    mTouchDownTime = System.currentTimeMillis();
+                    // 饼图支持旋转、折线图支持左右拖动，触摸起点在这两个图表内时不触发整页切月
+                    mIgnoreHorizontalSwipe = isTouchInsideView(mPieChart, mTouchDownX, mTouchDownY)
+                            || isTouchInsideView(mLineChart, mTouchDownX, mTouchDownY);
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (!mIgnoreHorizontalSwipe && mViewModel != null) {
+                        float dx = ev.getRawX() - mTouchDownX;
+                        float dy = ev.getRawY() - mTouchDownY;
+                        long duration = System.currentTimeMillis() - mTouchDownTime;
+                        if (duration < 700
+                                && Math.abs(dx) >= mSwipeThresholdPx
+                                && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                            // 右滑（dx > 0）切换至上一个月/上一年，左滑（dx < 0）切换至下一个月/下一年
+                            boolean switched = dx > 0
+                                    ? mViewModel.switchToPreviousPeriod()
+                                    : mViewModel.switchToNextPeriod();
+                            if (switched) {
+                                playPeriodSwitchAnimation(dx < 0);
+                            }
+                        }
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private boolean isTouchInsideView(View view, float rawX, float rawY) {
+        if (view == null || view.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return rawX >= location[0] && rawX <= location[0] + view.getWidth()
+                && rawY >= location[1] && rawY <= location[1] + view.getHeight();
+    }
+
+    private void playPeriodSwitchAnimation(boolean swipeLeft) {
+        if (mBinding == null) {
+            return;
+        }
+        float offset = UIUtils.dp2px(self(), 24F) * (swipeLeft ? 1 : -1);
+        mBinding.lyContainer.animate().cancel();
+        mBinding.lyContainer.setAlpha(0.75f);
+        mBinding.lyContainer.setTranslationX(offset);
+        mBinding.lyContainer.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setDuration(220)
+                .start();
+    }
+
     /**
      * 显示柱状图
      *
@@ -239,16 +310,18 @@ public class TallyChartActivity extends BaseActivity {
         xAxis.setDrawGridLines(false);
         xAxis.setGridColor(ResUtils.getColor(this, R.color.chartGridLine));
         xAxis.setDrawAxisLine(true);
-        xAxis.setLabelCount(yValues.size());
+        xAxis.setGranularity(1f);
+        xAxis.setLabelCount(Math.max(1, yValues.size()));
         xAxis.setValueFormatter((value, axis) -> {
             String format = "";
-            if (value != 0
-                    && value != axis.mEntryCount - 1
-                    && value != axis.mEntryCount / 2) {
+            int idx = Math.round(value);
+            if (idx != 0
+                    && idx != axis.mEntryCount - 1
+                    && idx != axis.mEntryCount / 2) {
                 return format;
             }
-            DailyData dailyData = dailyDataList != null && dailyDataList.size() > value ?
-                    dailyDataList.get((int) value) : null;
+            DailyData dailyData = dailyDataList != null && idx >= 0 && dailyDataList.size() > idx ?
+                    dailyDataList.get(idx) : null;
             if (dailyData != null) {
                 return dailyData.getMonth() + "-" + dailyData.getDayOfMonth();
             }
@@ -285,6 +358,7 @@ public class TallyChartActivity extends BaseActivity {
         mBarChart.setDrawValueAboveBar(false);
         mBarChart.setDescription(null);
         mBarChart.getLegend().setEnabled(false);
+        mBarChart.highlightValues(null);
         mBarChart.setData(barData);
         mBarChart.animateY(500);
     }
@@ -343,10 +417,18 @@ public class TallyChartActivity extends BaseActivity {
 
         List<String> xAxisLabels = new ArrayList<>();
         List<Entry> entryList = yValuesExpense.size() >= yValuesIncome.size() ? yValuesExpense : yValuesIncome;
+        boolean isCrossYear = false;
+        if (entryList.size() > 1) {
+            Month firstMonth = ((MonthlyEntryData) entryList.get(0).getData()).getMonth();
+            Month lastMonth = ((MonthlyEntryData) entryList.get(entryList.size() - 1).getData()).getMonth();
+            isCrossYear = firstMonth != null && lastMonth != null && firstMonth.getYear() != lastMonth.getYear();
+        }
         for (Entry entry : entryList) {
             MonthlyEntryData expense = (MonthlyEntryData) entry.getData();
             Month month = expense.getMonth();
-            String label = UIUtils.getString(this, R.string.tally_month_format, month.getMonth());
+            String label = isCrossYear
+                    ? (month.getYear() % 100) + "/" + month.getMonth() + "月"
+                    : UIUtils.getString(this, R.string.tally_month_format, month.getMonth());
             xAxisLabels.add(label);
         }
         XAxis xAxis = mLineChart.getXAxis();
@@ -357,9 +439,11 @@ public class TallyChartActivity extends BaseActivity {
         xAxis.setAxisLineColor(ResUtils.getColor(this, R.color.chartGridLine));
         xAxis.setDrawGridLines(false);
         xAxis.setDrawAxisLine(true);
+        xAxis.setGranularity(1f);
         xAxis.setValueFormatter((value, axis) -> {
-            if (xAxisLabels.size() > value) {
-                return xAxisLabels.get((int) value);
+            int idx = Math.round(value);
+            if (idx >= 0 && xAxisLabels.size() > idx) {
+                return xAxisLabels.get(idx);
             }
             return "";
         });
@@ -389,8 +473,15 @@ public class TallyChartActivity extends BaseActivity {
             lineData = null;
         }
         if (lineData != null) {
-            mLineChart.getXAxis().setAxisMaximum(lineData.getXMax());
-            mLineChart.getXAxis().setAxisMinimum(lineData.getXMin());
+            float xMin = lineData.getXMin();
+            float xMax = lineData.getXMax();
+            if (xMin == xMax) {
+                mLineChart.getXAxis().setAxisMinimum(xMin - 0.5f);
+                mLineChart.getXAxis().setAxisMaximum(xMax + 0.5f);
+            } else {
+                mLineChart.getXAxis().setAxisMaximum(xMax);
+                mLineChart.getXAxis().setAxisMinimum(xMin);
+            }
         }
 
         mLineChart.setViewPortOffsets(
@@ -413,6 +504,7 @@ public class TallyChartActivity extends BaseActivity {
         mLineChart.setDrawMarkers(true);
         mLineChart.setDrawMarkOnTop(true);
         mLineChart.setMarker(markerView);
+        mLineChart.highlightValues(null);
         mLineChart.setData(lineData);
         mLineChart.animateY(500);
     }
@@ -463,6 +555,7 @@ public class TallyChartActivity extends BaseActivity {
         mPieChart.getLegend().setHorizontalAlignment(Legend.LegendHorizontalAlignment.CENTER);
         mPieChart.getLegend().setVerticalAlignment(Legend.LegendVerticalAlignment.BOTTOM);
         mPieChart.getLegend().setWordWrapEnabled(true);
+        mPieChart.highlightValues(null);
         mPieChart.setData(pieData);
         mPieChart.animateY(1400, Easing.EasingOption.EaseInOutQuart);
     }

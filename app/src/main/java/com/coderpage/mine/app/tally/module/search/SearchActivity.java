@@ -42,6 +42,7 @@ public class SearchActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         mBinding = DataBindingUtil.setContentView(this, R.layout.activity_search);
         mViewModel = ViewModelProviders.of(this).get(SearchViewModel.class);
+        getLifecycle().addObserver(mViewModel);
         overridePendingTransition(0, 0);
 
         initView();
@@ -129,6 +130,7 @@ public class SearchActivity extends BaseActivity {
     }
 
     private void subScribeUi() {
+        mBinding.setActivity(this);
         mBinding.setVm(mViewModel);
         mViewModel.getLoadingStatus().observe(this, loadingStatus -> {
             if (loadingStatus != null) {
@@ -153,6 +155,11 @@ public class SearchActivity extends BaseActivity {
         mViewModel.getSearchResultList().observe(this, resultList -> {
             if (resultList != null) {
                 mSearchResultAdapter.setDataList(resultList);
+            }
+        });
+        mViewModel.getScrollToTopEvent().observe(this, order -> {
+            if (mSearchResultRecycler != null) {
+                mSearchResultRecycler.scrollToPosition(0);
             }
         });
     }

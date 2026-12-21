@@ -25,6 +25,13 @@ public class RecordQuery implements Parcelable {
     /** 记录类型：收入 */
     public static final int TYPE_INCOME =  Record.TYPE_INCOME;
 
+    /** 排序方式：按时间降序（默认） */
+    public static final int SORT_TIME_DESC = 0;
+    /** 排序方式：按金额从大到小 */
+    public static final int SORT_AMOUNT_DESC = 1;
+    /** 排序方式：按金额从小到大 */
+    public static final int SORT_AMOUNT_ASC = 2;
+
     @IntDef(flag = true, value = {TYPE_ALL, TYPE_EXPENSE, TYPE_INCOME})
     @Retention(RetentionPolicy.SOURCE)
     public @interface Type {
@@ -52,6 +59,9 @@ public class RecordQuery implements Parcelable {
      */
     private String[] categoryUniqueNameArray;
 
+    /** 排序方式 */
+    private int sortOrder = SORT_TIME_DESC;
+
     public int getType() {
         return type;
     }
@@ -66,6 +76,14 @@ public class RecordQuery implements Parcelable {
 
     public String[] getCategoryUniqueNameArray() {
         return categoryUniqueNameArray;
+    }
+
+    public int getSortOrder() {
+        return sortOrder;
+    }
+
+    public void setSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     String buildSql() {
@@ -97,6 +115,7 @@ public class RecordQuery implements Parcelable {
         startTime = src.readLong();
         endTime = src.readLong();
         categoryUniqueNameArray = src.createStringArray();
+        sortOrder = src.readInt();
     }
 
     public static final Creator<RecordQuery> CREATOR = new Creator<RecordQuery>() {
@@ -117,6 +136,7 @@ public class RecordQuery implements Parcelable {
         dest.writeLong(startTime);
         dest.writeLong(endTime);
         dest.writeStringArray(categoryUniqueNameArray);
+        dest.writeInt(sortOrder);
     }
 
     @Override
@@ -134,6 +154,7 @@ public class RecordQuery implements Parcelable {
         private long startTime;
         private long endTime;
         private String[] categoryUniqueNameArray;
+        private int sortOrder = SORT_TIME_DESC;
 
         public Builder() {
             type = TYPE_ALL;
@@ -184,12 +205,18 @@ public class RecordQuery implements Parcelable {
             return this;
         }
 
+        public Builder setSortOrder(int sortOrder) {
+            this.sortOrder = sortOrder;
+            return this;
+        }
+
         public RecordQuery build() {
             RecordQuery recordQuery = new RecordQuery();
             recordQuery.type = type;
             recordQuery.startTime = startTime;
             recordQuery.endTime = endTime;
             recordQuery.categoryUniqueNameArray = categoryUniqueNameArray;
+            recordQuery.sortOrder = sortOrder;
             return recordQuery;
         }
     }

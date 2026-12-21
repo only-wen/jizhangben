@@ -68,14 +68,53 @@
                         android:id="@+id/tvGlobalInfoDate"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:onClick="@{() -> vm.onDateTitleClick(activity)}"
                         android:text="@{vm.currentDateText}"
                         android:textColor="@color/appTextColorPrimary"
                         android:textSize="@dimen/app_text_size_normal"
                         android:textStyle="bold"
-                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/tvPrevPeriod"
                         app:layout_constraintStart_toStartOf="parent"
                         app:layout_constraintTop_toTopOf="parent"
                         tools:text="2019年4月账单" />
+
+                    <TextView
+                        android:id="@+id/tvPrevPeriod"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_clickable_view_40dp"
+                        android:onClick="@{() -> vm.switchToPreviousPeriod()}"
+                        android:paddingStart="10dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="2dp"
+                        android:text="‹"
+                        android:textColor="@color/appTextColorSecondary"
+                        android:textSize="@dimen/app_text_size_large"
+                        android:textStyle="bold"
+                        android:visibility="@{vm.displayCustomRange ? View.GONE : View.VISIBLE}"
+                        app:layout_constraintBottom_toBottomOf="@id/tvGlobalInfoDate"
+                        app:layout_constraintEnd_toStartOf="@id/tvNextPeriod"
+                        app:layout_constraintTop_toTopOf="@id/tvGlobalInfoDate" />
+
+                    <TextView
+                        android:id="@+id/tvNextPeriod"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_clickable_view_40dp"
+                        android:onClick="@{() -> vm.switchToNextPeriod()}"
+                        android:paddingStart="10dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="2dp"
+                        android:text="›"
+                        android:textColor="@color/appTextColorSecondary"
+                        android:textSize="@dimen/app_text_size_large"
+                        android:textStyle="bold"
+                        android:visibility="@{vm.displayCustomRange ? View.GONE : View.VISIBLE}"
+                        app:layout_constraintBottom_toBottomOf="@id/tvGlobalInfoDate"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="@id/tvGlobalInfoDate" />
 
                     <TextView
                         android:id="@+id/tvGlobalInfoExpense"
@@ -112,6 +151,26 @@
                     android:paddingTop="@dimen/spacing_large"
                     android:paddingEnd="@dimen/padding_micro"
                     android:paddingBottom="@dimen/spacing_normal">
+
+                    <!-- 自定义日期区间入口（与右侧日/年账单切换对称） -->
+                    <TextView
+                        android:id="@+id/tvCustomDateRange"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_clickable_view_40dp"
+                        android:gravity="center"
+                        android:onClick="@{() -> vm.onCustomDateRangeClick(activity)}"
+                        android:paddingStart="@dimen/spacing_micro"
+                        android:paddingTop="@dimen/spacing_micro"
+                        android:paddingEnd="@dimen/spacing_micro"
+                        android:paddingBottom="@dimen/spacing_micro"
+                        android:text="自定义区间"
+                        android:textColor="@{vm.displayCustomRange ? @color/colorAccent : @color/appTextColorPrimary}"
+                        android:textSize="@dimen/app_text_size_small"
+                        android:textStyle="bold"
+                        app:layout_constraintBottom_toBottomOf="@id/tvSwitchExpense"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="@id/tvSwitchExpense" />
 
                     <TextView
                         android:id="@+id/tvSwitchExpense"
@@ -183,7 +242,7 @@
                             android:gravity="center"
                             android:onClick="@{() -> vm.onSwitchChartModelClick()}"
                             android:paddingEnd="@dimen/spacing_micro"
-                            android:text="@{vm.displayDailyChart ? @string/tally_switch_to_yearly_chart : @string/tally_switch_to_daily_chart}"
+                            android:text="@{vm.switchChartModeText}"
                             android:textColor="@color/appTextColorPrimary"
                             android:textSize="@dimen/app_text_size_small"
                             android:textStyle="bold"

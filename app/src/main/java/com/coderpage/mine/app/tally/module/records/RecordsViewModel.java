@@ -57,6 +57,8 @@ public class RecordsViewModel extends BaseViewModel implements LifecycleObserver
     private MutableLiveData<CharSequence> mToolbarTitle = new MutableLiveData<>();
     /** 记录列表 */
     private MutableLiveData<List<Object>> mRecordList = new MutableLiveData<>();
+    /** 当前排序方式 */
+    private MutableLiveData<Integer> mSortOrder = new MutableLiveData<>();
     /** 需要依赖 activity 的任务 */
     private MutableLiveData<ViewReliedTask<Activity>> mViewReliedTask = new MutableLiveData<>();
 
@@ -113,12 +115,43 @@ public class RecordsViewModel extends BaseViewModel implements LifecycleObserver
         return mRecordList;
     }
 
+    LiveData<Integer> getSortOrder() {
+        return mSortOrder;
+    }
+
+    int getCurrentSortOrder() {
+        return mQuery != null ? mQuery.getSortOrder() : RecordQuery.SORT_TIME_DESC;
+    }
+
+    /** 切换排序方式：按时间 -> 按金额从大到小 -> 按金额从小到大 */
+    void toggleSortOrder() {
+        if (mQuery == null) {
+            return;
+        }
+        int current = mQuery.getSortOrder();
+        int next;
+        if (current == RecordQuery.SORT_TIME_DESC) {
+            next = RecordQuery.SORT_AMOUNT_DESC;
+            showToastShort("已按金额从大到小排序");
+        } else if (current == RecordQuery.SORT_AMOUNT_DESC) {
+            next = RecordQuery.SORT_AMOUNT_ASC;
+            showToastShort("已按金额从小到大排序");
+        } else {
+            next = RecordQuery.SORT_TIME_DESC;
+            showToastShort("已按时间排序");
+        }
+        mQuery.setSortOrder(next);
+        mSortOrder.setValue(next);
+        mLoadDelegate.refresh();
+    }
+
     /** 设置查询条件，并重新加载数据 */
     void setQuery(RecordQuery query) {
         if (query == null) {
             return;
         }
         mQuery = query;
+        mSortOrder.setValue(mQuery.getSortOrder());
         boolean refreshUseLoadMode = mRecordList.getValue() == null || mRecordList.getValue().isEmpty();
         if (refreshUseLoadMode) {
             mLoadDelegate.load();
@@ -190,11 +223,16 @@ public class RecordsViewModel extends BaseViewModel implements LifecycleObserver
      * @return 格式化后的数据列表
      */
     private List<Object> formatRecordList(List<Record> source) {
-        List<Object> currentDisplayList = mRecordList.getValue() == null ? new ArrayList<>() : mRecordList.getValue();
+        List<Object> result = new ArrayList<>();
         if (source == null || source.isEmpty()) {
-            return currentDisplayList;
+            return result;
         }
-        currentDisplayList.clear();
+
+        // 按金额排序时不插入月份分组标题，保持纯粹的金额升降序
+        if (mQuery != null && mQuery.getSortOrder() != RecordQuery.SORT_TIME_DESC) {
+            result.addAll(source);
+            return result;
+        }
 
         WrappedInt yearTemp = new WrappedInt(-1);
         WrappedInt monthTemp = new WrappedInt(-1);
@@ -207,14 +245,14 @@ public class RecordsViewModel extends BaseViewModel implements LifecycleObserver
             int selfYear = calendar.get(Calendar.YEAR);
             int selfMonth = calendar.get(Calendar.MONTH) + 1;
             if (yearTemp.get() != selfYear || monthTemp.get() != selfMonth) {
-                currentDisplayList.add(new RecordsDateTitle(selfYear, selfMonth));
+                result.add(new RecordsDateTitle(selfYear, selfMonth));
                 yearTemp.set(selfYear);
                 monthTemp.set(selfMonth);
             }
-            currentDisplayList.add(item);
+            result.add(item);
         });
 
-        return currentDisplayList;
+        return result;
     }
 
     ///////////////////////////////////////////////////////////////////////////

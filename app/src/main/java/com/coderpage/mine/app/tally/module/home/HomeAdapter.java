@@ -6,11 +6,13 @@ import android.databinding.DataBindingUtil;
 import android.support.v4.app.FragmentActivity;
 import android.support.v7.util.DiffUtil;
 import android.support.v7.widget.RecyclerView;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
 
 import com.coderpage.mine.R;
 import com.coderpage.mine.app.tally.module.home.model.HomeDisplayData;
+import com.coderpage.mine.app.tally.module.home.model.HomeTodayDayRecordsModel;
 import com.coderpage.mine.app.tally.module.records.RecordItemViewModel;
 import com.coderpage.mine.app.tally.persistence.model.Record;
 
@@ -65,8 +67,13 @@ class HomeAdapter extends RecyclerView.Adapter<BaseViewHolder> {
 
                 switch (newData.getType()) {
                     case HomeDisplayData.TYPE_MONTH_INFO:
-                    case HomeDisplayData.TYPE_RECENT_DAY_INFO:
                         return true;
+
+                    case HomeDisplayData.TYPE_RECENT_DAY_INFO:
+                        HomeTodayDayRecordsModel oldDay = (HomeTodayDayRecordsModel) oldData.getInternal();
+                        HomeTodayDayRecordsModel newDay = (HomeTodayDayRecordsModel) newData.getInternal();
+                        return oldDay != null && newDay != null
+                                && TextUtils.equals(oldDay.getDateKey(), newDay.getDateKey());
 
                     case HomeDisplayData.TYPE_RECORD_ITEM:
                         Record oldRecord = (Record) oldData.getInternal();

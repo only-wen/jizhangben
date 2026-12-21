@@ -83,6 +83,20 @@
             tools:text="125KB" />
 
         <TextView
+            android:id="@+id/tvShare"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_btn_rect_white"
+            android:onClick="@{() -> vm.onItemShareClick(item)}"
+            android:padding="@dimen/padding_normal"
+            android:text="分享"
+            android:textColor="@color/appTextColorPrimary"
+            android:textSize="@dimen/app_text_size_medium"
+            app:layout_constraintBaseline_toBaselineOf="@id/tvSizeLabel"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/tvDelete" />
+
+        <TextView
             android:id="@+id/tvDelete"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

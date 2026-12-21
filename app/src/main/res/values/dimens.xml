@@ -32,7 +32,7 @@
     <!-- popup window -->
 
     <!-- tally -->
-    <dimen name="tally_input_item_height">50dp</dimen>
+    <dimen name="tally_input_item_height">60dp</dimen>
 
 
 </resources>

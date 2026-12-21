@@ -158,15 +158,35 @@
             app:layout_constraintBottom_toBottomOf="parent">
 
             <View
+                android:id="@+id/dividerTop"
                 android:layout_width="match_parent"
                 android:layout_height="1px"
                 android:background="@color/divider"
                 app:layout_constraintTop_toTopOf="parent" />
 
+            <HorizontalScrollView
+                android:id="@+id/svTags"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/dividerTop">
+                <LinearLayout
+                    android:id="@+id/lyTags"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingStart="@dimen/padding_normal"
+                    android:paddingEnd="@dimen/padding_normal"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="4dp"/>
+            </HorizontalScrollView>
+
             <TextView
                 android:id="@+id/tvDesc"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_gravity="start|center_vertical"
                 android:layout_weight="1"
                 android:background="@color/transparent"
@@ -174,7 +194,7 @@
                 android:gravity="start|center_vertical"
                 android:hint="@string/tally_add_record_note"
                 android:maxLines="1"
-                android:minHeight="45dp"
+                android:minHeight="40dp"
                 android:onClick="@{() -> vm.onDescClick(activity)}"
                 android:paddingStart="@dimen/padding_normal"
                 android:paddingEnd="@dimen/padding_normal"
@@ -183,21 +203,23 @@
                 android:textSize="@dimen/app_text_size_medium"
                 app:layout_constraintEnd_toStartOf="@id/tvDate"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                app:layout_constraintTop_toBottomOf="@id/svTags" />
 
             <TextView
                 android:id="@+id/tvDate"
                 android:layout_width="wrap_content"
-                android:layout_height="match_parent"
+                android:layout_height="0dp"
                 android:layout_gravity="center_vertical"
                 android:gravity="center"
-                android:minHeight="45dp"
+                android:minHeight="40dp"
                 android:onClick="@{() -> vm.onDateClick(activity)}"
                 android:paddingStart="@dimen/padding_normal"
                 android:paddingEnd="@dimen/padding_normal"
                 android:text="@{vm.dateText}"
                 android:textSize="@dimen/app_text_size_small"
                 app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@id/tvDesc"
+                app:layout_constraintBottom_toBottomOf="@id/tvDesc"
                 tools:text="2019年4月14日 15:08" />
 
             <!-- 键盘 -->
@@ -349,7 +371,7 @@
                 android:gravity="center"
                 android:onClick="@{() -> vm.onClearClick()}"
                 android:text="@string/num_clean_to_0"
-                android:textSize="@dimen/app_text_size_medium"
+                android:textSize="17sp"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/tvNum7"
                 app:layout_constraintWidth_percent="0.25" />
@@ -392,7 +414,7 @@
                 android:gravity="center"
                 android:onClick="@{() -> vm.onEnterClick()}"
                 android:text="@string/ok"
-                android:textSize="@dimen/app_text_size_medium"
+                android:textSize="17sp"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toEndOf="@id/tvNum6"

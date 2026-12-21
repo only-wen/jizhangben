@@ -73,6 +73,27 @@ public class BackupFileViewModel extends BaseViewModel {
         });
     }
 
+    /** 导出CSV数据点击 */
+    public void onExportCsvClick(Activity activity) {
+        String[] permissionArray = new String[]{
+                Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE
+        };
+        if (mPermissionReqHandler == null) {
+            mPermissionReqHandler = new PermissionReqHandler(activity);
+        }
+        mPermissionReqHandler.requestPermission(false, permissionArray, new PermissionReqHandler.Listener() {
+            @Override
+            public void onGranted(boolean grantedAll, String[] permissionArray) {
+                backup2CsvFile();
+            }
+
+            @Override
+            public void onDenied(String[] permissionArray) {
+                showToastShort(R.string.permission_request_failed_write_external_storage);
+            }
+        });
+    }
+
     /** 导入数据点击 */
     public void onImportDataClick(Activity activity) {
         String[] permissionArray = new String[]{
@@ -201,6 +222,40 @@ public class BackupFileViewModel extends BaseViewModel {
             @Override
             public void success(Void aVoid) {
                 // 备份完成，隐藏加载框
+                mProcessMessage.postValue(null);
+                showToastShort(R.string.tally_alert_backup_success);
+            }
+
+            @Override
+            public void failure(IError iError) {
+                mProcessMessage.postValue(null);
+                showToastLong(ResUtils.getString(getApplication(), R.string.tally_alert_backup_failure)
+                        + " ERR:" + iError.msg());
+            }
+        });
+    }
+
+    /** 备份到 CSV 文件中 */
+    private void backup2CsvFile() {
+        Backup.backupToCsvFile(getApplication(), new Backup.BackupProgressListener() {
+            @Override
+            public void onProgressUpdate(Backup.BackupProgress backupProgress) {
+                switch (backupProgress) {
+                    case READ_DATA:
+                        mProcessMessage.postValue(ResUtils.getString(
+                                getApplication(), R.string.tally_alert_reading_db_data));
+                        break;
+                    case WRITE_FILE:
+                        mProcessMessage.postValue(ResUtils.getString(
+                                getApplication(), R.string.tally_alert_write_data_2_file));
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            @Override
+            public void success(Void aVoid) {
                 mProcessMessage.postValue(null);
                 showToastShort(R.string.tally_alert_backup_success);
             }

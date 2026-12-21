@@ -17,6 +17,36 @@ public class HomeTodayDayRecordsModel {
     private double toadyExpenseAmount;
     /** 今日收入金额 */
     private double todayIncomeAmount;
+    /** 分组日期唯一标识（如 2026-12-21） */
+    private String dateKey = "";
+    /** 分组日期标题（如 12月21日 今天） */
+    private String dateTitle = "";
+    /** 当日收支小计文案（如 支出 ¥48.00  收入 ¥5000.00） */
+    private String summaryText = "";
+
+    public String getDateKey() {
+        return dateKey;
+    }
+
+    public void setDateKey(String dateKey) {
+        this.dateKey = dateKey;
+    }
+
+    public String getDateTitle() {
+        return dateTitle;
+    }
+
+    public void setDateTitle(String dateTitle) {
+        this.dateTitle = dateTitle;
+    }
+
+    public String getSummaryText() {
+        return summaryText;
+    }
+
+    public void setSummaryText(String summaryText) {
+        this.summaryText = summaryText;
+    }
 
     public int getRecent3DayRecordsCount() {
         return recent3DayRecordsCount;
