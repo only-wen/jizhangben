@@ -67,6 +67,7 @@ class HomeAdapter extends RecyclerView.Adapter<BaseViewHolder> {
 
                 switch (newData.getType()) {
                     case HomeDisplayData.TYPE_MONTH_INFO:
+                    case HomeDisplayData.TYPE_HISTORY_DIVIDER:
                         return true;
 
                     case HomeDisplayData.TYPE_RECENT_DAY_INFO:
@@ -125,6 +126,11 @@ class HomeAdapter extends RecyclerView.Adapter<BaseViewHolder> {
             case HomeDisplayData.TYPE_RECORD_ITEM:
                 return new ViewHolderRecordItem(mActivity, mRecordItemViewModel, DataBindingUtil.inflate(
                         mInflater, R.layout.tally_item_record_common, parent, false));
+
+            // 今天与往日记录分界线
+            case HomeDisplayData.TYPE_HISTORY_DIVIDER:
+                return new ViewHolderHistoryDivider(
+                        mInflater.inflate(R.layout.tally_module_home_item_history_divider, parent, false));
 
             // 底部 View
             case HomeDisplayData.TYPE_BOTTOM:

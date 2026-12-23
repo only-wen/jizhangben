@@ -121,7 +121,10 @@ public class HomeViewModel extends AndroidViewModel implements LifecycleObserver
                     // 将本月记录按自然日分组（保持最新日期在前）
                     Calendar todayCal = Calendar.getInstance();
                     int todayYear = todayCal.get(Calendar.YEAR);
+                    int todayMonth = todayCal.get(Calendar.MONTH) + 1;
+                    int todayDay = todayCal.get(Calendar.DAY_OF_MONTH);
                     int todayDayOfYear = todayCal.get(Calendar.DAY_OF_YEAR);
+                    String todayKey = String.format(Locale.US, "%04d-%02d-%02d", todayYear, todayMonth, todayDay);
 
                     Calendar yesterdayCal = Calendar.getInstance();
                     yesterdayCal.add(Calendar.DAY_OF_YEAR, -1);
@@ -144,8 +147,36 @@ public class HomeViewModel extends AndroidViewModel implements LifecycleObserver
                         dayRecords.add(record);
                     }
 
+                    boolean hasTodayRecords = dayGroupMap.containsKey(todayKey);
+                    boolean hasPastRecords = false;
+                    for (String k : dayGroupMap.keySet()) {
+                        if (!todayKey.equals(k)) {
+                            hasPastRecords = true;
+                            break;
+                        }
+                    }
+
+                    // 即使今天没有任何账单记录，也保留「今天」区块并在下方留出空白分界，把昨日及往日记录下移
+                    if (!hasTodayRecords && hasPastRecords) {
+                        HomeTodayDayRecordsModel todayEmptyHeader = new HomeTodayDayRecordsModel();
+                        todayEmptyHeader.setDateKey(todayKey);
+                        todayEmptyHeader.setDateTitle(todayMonth + "月" + todayDay + "日 今天");
+                        todayEmptyHeader.setSummaryText("今日暂无记录");
+                        dataList.add(new HomeDisplayData(HomeDisplayData.TYPE_RECENT_DAY_INFO, todayEmptyHeader));
+                        dataList.add(new HomeDisplayData(HomeDisplayData.TYPE_HISTORY_DIVIDER, Boolean.TRUE));
+                    }
+
+                    boolean historyDividerInserted = !hasTodayRecords && hasPastRecords;
                     for (Map.Entry<String, List<Record>> entry : dayGroupMap.entrySet()) {
                         String dateKey = entry.getKey();
+                        boolean isTodayGroup = todayKey.equals(dateKey);
+
+                        // 在今日记录结束后、第一条非今日（昨日或更早）记录前插入明显分界线与留白
+                        if (!isTodayGroup && !historyDividerInserted) {
+                            dataList.add(new HomeDisplayData(HomeDisplayData.TYPE_HISTORY_DIVIDER, Boolean.FALSE));
+                            historyDividerInserted = true;
+                        }
+
                         List<Record> dayRecords = entry.getValue();
                         double dayExpense = 0D;
                         double dayIncome = 0D;

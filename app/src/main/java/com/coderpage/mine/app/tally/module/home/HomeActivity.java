@@ -44,10 +44,11 @@ import java.util.List;
 public class HomeActivity extends BaseActivity {
 
     private PermissionReqHandler mPermissionReqHandler;
+    private static final String PREF_APP_CONFIG = "tally_app_prefs";
+    private static final String KEY_STARTUP_PERMISSION_PROMPTED = "startup_permission_prompted";
     private String[] mNeedPermissionArray = new String[]{
             Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            Manifest.permission.READ_PHONE_STATE};
+            Manifest.permission.WRITE_EXTERNAL_STORAGE};
 
     private HomeViewModel mViewModel;
     private com.coderpage.mine.app.tally.module.home.HomeActivityBinding mBinding;
@@ -75,8 +76,14 @@ public class HomeActivity extends BaseActivity {
     }
 
     private void handlePermission() {
+        // 仅首次启动提示一次权限申请，避免每次打开重复弹窗打扰
+        android.content.SharedPreferences sp = getSharedPreferences(PREF_APP_CONFIG, MODE_PRIVATE);
+        if (sp.getBoolean(KEY_STARTUP_PERMISSION_PROMPTED, false)) {
+            return;
+        }
         // 检查授权，请求权限
         String[] notGrantedPermissionArray = mPermissionReqHandler.getNotGrantedPermissionArray(self(), mNeedPermissionArray);
+        sp.edit().putBoolean(KEY_STARTUP_PERMISSION_PROMPTED, true).apply();
         if (notGrantedPermissionArray.length == 0) {
             return;
         }

@@ -21,6 +21,9 @@ public class HomeDisplayData {
     /** 模块类型：账单记录 ITEM */
     public static final int TYPE_RECORD_ITEM = 3;
 
+    /** 模块类型：「今天」与「往日记录」分界线（带留白间距） */
+    public static final int TYPE_HISTORY_DIVIDER = 4;
+
     public HomeDisplayData(int type, Object internal) {
         this.type = type;
         this.internal = internal;

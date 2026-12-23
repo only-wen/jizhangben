@@ -157,29 +157,19 @@ public class BackupFileManagerViewModel extends BaseViewModel implements Lifecyc
 
                         @Override
                         public void onDenied(String[] permissionArray) {
-                            showToastShort(R.string.permission_request_failed_read_external_storage);
-                            // 读存储权限 写存储权限，显示一条即可
-                            List<String> permissionList = new ArrayList<>(Arrays.asList(permissionArray));
-                            if (permissionList.contains(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-                                    && permissionList.contains(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-                                permissionList.remove(android.Manifest.permission.READ_EXTERNAL_STORAGE);
-                            }
-                            new PermissionReqDialog(activity, permissionList)
-                                    .setTitleText(ResUtils.getString(activity, R.string.permission_req_title_format, ResUtils.getString(activity, R.string.app_name)))
-                                    .setPositiveText(ResUtils.getString(activity, R.string.permission_req_go_open))
-                                    .setListener(new PermissionReqDialog.Listener() {
-                                        @Override
-                                        public void onCancelClick(DialogInterface dialog) {
-                                            dialog.dismiss();
-                                        }
-
-                                        @Override
-                                        public void onConfirmClick(DialogInterface dialog) {
-                                            dialog.dismiss();
-                                            AndroidUtils.openAppSettingPage(activity);
-                                        }
-                                    })
-                                    .show();
+                            // 即使传统外部存储权限被拒，也加载应用专属目录中的备份文件，避免管理页空白
+                            MineExecutors.ioExecutor().execute(() -> {
+                                List<File> fileList = Backup.listBackupFiles(getApplication());
+                                List<BackupFileManagerItem> resultList = new ArrayList<>(fileList.size());
+                                ArrayUtils.forEach(fileList, (count, index, item) -> resultList.add(new BackupFileManagerItem(item)));
+                                Collections.sort(resultList, (o1, o2) -> {
+                                    if (o1.getCreateTime() == o2.getCreateTime()) {
+                                        return 0;
+                                    }
+                                    return o1.getCreateTime() > o2.getCreateTime() ? -1 : 1;
+                                });
+                                mBackupFileList.postValue(resultList);
+                            });
                         }
                     });
         });

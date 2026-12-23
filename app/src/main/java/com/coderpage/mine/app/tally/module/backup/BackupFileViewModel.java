@@ -68,7 +68,8 @@ public class BackupFileViewModel extends BaseViewModel {
 
             @Override
             public void onDenied(String[] permissionArray) {
-                showToastShort(R.string.permission_request_failed_write_external_storage);
+                // 兼容 Android 11+/13+ 分区存储：自动回退写入应用专属备份目录
+                backup2JsonFile();
             }
         });
     }
@@ -89,7 +90,8 @@ public class BackupFileViewModel extends BaseViewModel {
 
             @Override
             public void onDenied(String[] permissionArray) {
-                showToastShort(R.string.permission_request_failed_write_external_storage);
+                // 兼容 Android 11+/13+ 分区存储：自动回退写入应用专属备份目录
+                backup2CsvFile();
             }
         });
     }
@@ -110,7 +112,8 @@ public class BackupFileViewModel extends BaseViewModel {
 
             @Override
             public void onDenied(String[] permissionArray) {
-                showToastShort(R.string.permission_request_failed_read_external_storage);
+                // 即使传统存储权限被拒，仍可打开备份选择框（可读取应用专属目录或系统文件选择器）
+                showBackupFileSelectDialog(activity);
             }
         });
     }

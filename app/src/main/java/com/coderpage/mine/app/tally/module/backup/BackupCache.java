@@ -22,8 +22,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import static com.coderpage.base.utils.LogUtils.LOGE;
 import static com.coderpage.base.utils.LogUtils.LOGI;
@@ -45,8 +47,10 @@ class BackupCache {
     private Context mContext;
     private File backupFolder; // 备份文件夹
     private String backupFolderPath = DATA_ROOT_PATH + File.separator + BACKUP_FOLDER_NAME;
+    // 使用下划线与短横线替代冒号和空格，兼容 Android 10+/11+ FUSE 及 FAT32/exFAT 文件系统
     private SimpleDateFormat backupFileDateFormat =
-            new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+            new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault());
+    private String mLastCreateError = "";
 
     BackupCache(Context context) {
         mContext = context;
@@ -55,25 +59,99 @@ class BackupCache {
     }
 
     private synchronized boolean initBackupFolder() {
-        if (backupFolder != null && backupFolder.exists()) {
+        if (backupFolder != null && backupFolder.exists() && backupFolder.canWrite()) {
             return true;
         }
 
+        // 优先使用原有外部存储目录，确保与历史备份路径一致
+        File legacyFolder = getLegacyBackupFolder();
+        if (ensureDirWritable(legacyFolder)) {
+            backupFolder = legacyFolder;
+            backupFolderPath = legacyFolder.getPath();
+            return true;
+        }
+
+        // 兼容 Android 10+/11+ 分区存储：自动回退到应用专属外部存储目录（无需额外存储权限）
+        File appExternalFolder = getAppExternalBackupFolder();
+        if (ensureDirWritable(appExternalFolder)) {
+            backupFolder = appExternalFolder;
+            backupFolderPath = appExternalFolder.getPath();
+            return true;
+        }
+
+        // 最终兜底：应用内部 files/backup 目录
+        File internalFolder = getInternalBackupFolder();
+        if (ensureDirWritable(internalFolder)) {
+            backupFolder = internalFolder;
+            backupFolderPath = internalFolder.getPath();
+            return true;
+        }
+
+        LOGE(TAG, "create backup cache folder failed");
+        return false;
+    }
+
+    private File getLegacyBackupFolder() {
         File cacheRoot = Cache.getCacheFolder(mContext);
-        if (!cacheRoot.exists()) {
+        if (cacheRoot == null) {
+            return null;
+        }
+        return new File(cacheRoot.getPath() + File.separator + BACKUP_FOLDER_NAME);
+    }
+
+    private File getAppExternalBackupFolder() {
+        File extFiles = mContext.getExternalFilesDir(BACKUP_FOLDER_NAME);
+        return extFiles;
+    }
+
+    private File getInternalBackupFolder() {
+        return new File(mContext.getFilesDir(), BACKUP_FOLDER_NAME);
+    }
+
+    private boolean ensureDirWritable(File dir) {
+        if (dir == null) {
             return false;
         }
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir.exists() && dir.isDirectory() && dir.canWrite();
+    }
 
-        backupFolderPath = cacheRoot.getPath() + File.separator + BACKUP_FOLDER_NAME;
-        backupFolder = new File(backupFolderPath);
-        if (backupFolder.exists()) {
-            return true;
+    /**
+     * 依次在主备份目录、应用专属外部目录、应用内部目录尝试创建目标文件
+     */
+    private File createBackupFileWithFallback(String fileName) {
+        mLastCreateError = "";
+        List<File> candidateDirs = new ArrayList<>();
+        if (backupFolder != null) {
+            candidateDirs.add(backupFolder);
         }
-        boolean mkDirOk = backupFolder.mkdir();
-        if (!mkDirOk) {
-            LOGE(TAG, "create backup cache folder failed");
+        File legacy = getLegacyBackupFolder();
+        if (legacy != null && !candidateDirs.contains(legacy)) {
+            candidateDirs.add(legacy);
         }
-        return mkDirOk;
+        File appExternal = getAppExternalBackupFolder();
+        if (appExternal != null && !candidateDirs.contains(appExternal)) {
+            candidateDirs.add(appExternal);
+        }
+        File internal = getInternalBackupFolder();
+        if (internal != null && !candidateDirs.contains(internal)) {
+            candidateDirs.add(internal);
+        }
+
+        for (File dir : candidateDirs) {
+            if (!ensureDirWritable(dir)) {
+                continue;
+            }
+            File target = new File(dir, fileName);
+            if (createFileIfNotExists(target)) {
+                backupFolder = dir;
+                backupFolderPath = dir.getPath();
+                return target;
+            }
+        }
+        return null;
     }
 
     /**
@@ -86,21 +164,23 @@ class BackupCache {
      */
     File backup2JsonFile(BackupModel backupModel, Callback<Void, IError> callback) {
         String fileName = formatBackupJsonFileName();
-        File file = new File(backupFolderPath, fileName);
-        if (!createFileIfNotExists(file)) {
-            callback.failure(new NonThrowError(
-                    ErrorCode.ILLEGAL_ARGS, "create backup file failed"));
+        File file = createBackupFileWithFallback(fileName);
+        if (file == null) {
+            String errMsg = mLastCreateError.isEmpty()
+                    ? "create backup file failed"
+                    : "create backup file failed: " + mLastCreateError;
+            callback.failure(new NonThrowError(ErrorCode.ILLEGAL_ARGS, errMsg));
             return null;
         }
 
-        try {
-            FileWriter fileWriter = new FileWriter(file);
+        try (Writer fileWriter = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), "UTF-8"))) {
             JSON.writeJSONStringTo(
                     backupModel,
                     fileWriter,
                     SerializerFeature.WriteNullListAsEmpty,
                     SerializerFeature.WriteNullStringAsEmpty,
                     SerializerFeature.WriteNullNumberAsZero);
+            fileWriter.flush();
             LOGI(TAG, "备份 JSON 文件成功 " + file.getAbsolutePath());
             callback.success(null);
         } catch (IOException e) {
@@ -120,10 +200,12 @@ class BackupCache {
 
     File backup2CsvFile(BackupModel backupModel, Callback<Void, IError> callback) {
         String fileName = formatBackupCsvFileName();
-        File file = new File(backupFolderPath, fileName);
-        if (!createFileIfNotExists(file)) {
-            callback.failure(new NonThrowError(
-                    ErrorCode.ILLEGAL_ARGS, "create backup file failed"));
+        File file = createBackupFileWithFallback(fileName);
+        if (file == null) {
+            String errMsg = mLastCreateError.isEmpty()
+                    ? "create backup file failed"
+                    : "create backup file failed: " + mLastCreateError;
+            callback.failure(new NonThrowError(ErrorCode.ILLEGAL_ARGS, errMsg));
             return null;
         }
 
@@ -186,13 +268,18 @@ class BackupCache {
         if (file == null) {
             return false;
         }
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
         boolean createFileOk = true;
         if (!file.exists()) {
             try {
                 createFileOk = file.createNewFile();
             } catch (IOException e) {
                 createFileOk = false;
-                LOGE(TAG, "创建文件失败:" + e.getMessage());
+                mLastCreateError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                LOGE(TAG, "创建文件失败:" + mLastCreateError);
             }
         }
         return createFileOk;
@@ -202,26 +289,46 @@ class BackupCache {
      * 删除所有备份文件
      */
     public boolean deleteAllBackupFile() {
-        File backupFileFolder = new File(backupFolderPath);
-        if (!backupFileFolder.exists()) {
-            return true;
-        }
-        if (backupFileFolder.isDirectory()) {
-            String[] backupFileNames = backupFileFolder.list();
-            for (String fileName : backupFileNames) {
-                new File(backupFileFolder, fileName).delete();
+        for (File file : listBackupFiles()) {
+            if (file != null && file.exists()) {
+                file.delete();
             }
         }
         return true;
     }
 
     List<File> listBackupFiles() {
-        File imageFolder = new File(backupFolderPath);
-        if (!imageFolder.exists()) {
-            return new ArrayList<>();
+        List<File> result = new ArrayList<>();
+        Set<String> seenPaths = new LinkedHashSet<>();
+
+        List<File> folders = new ArrayList<>();
+        File legacy = getLegacyBackupFolder();
+        if (legacy != null) {
+            folders.add(legacy);
+        }
+        File appExternal = getAppExternalBackupFolder();
+        if (appExternal != null) {
+            folders.add(appExternal);
+        }
+        File internal = getInternalBackupFolder();
+        if (internal != null) {
+            folders.add(internal);
         }
 
-        File[] files = imageFolder.listFiles();
-        return files == null ? new ArrayList<>(0) : Arrays.asList(files);
+        for (File folder : folders) {
+            if (folder == null || !folder.exists() || !folder.isDirectory()) {
+                continue;
+            }
+            File[] files = folder.listFiles();
+            if (files == null) {
+                continue;
+            }
+            for (File f : files) {
+                if (f != null && f.isFile() && seenPaths.add(f.getAbsolutePath())) {
+                    result.add(f);
+                }
+            }
+        }
+        return result;
     }
 }
